@@ -1,0 +1,10 @@
+[Recipe]
+Name=TeamViewer
+Description=Proprietary remote-desktop/remote-support client.
+Package=teamviewer
+
+[Repo]
+Id=teamviewer
+Name=TeamViewer - $basearch
+BaseUrl=https://linux.teamviewer.com/yum/stable/main/binary-$basearch/
+GpgKey=https://linux.teamviewer.com/pubkey/currentkey.asc

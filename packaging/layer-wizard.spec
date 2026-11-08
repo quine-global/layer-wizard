@@ -21,16 +21,22 @@ Requires:       polkit
 Requires:       rpm-ostree
 Requires:       bootc
 Requires:       sqlite-libs
+# For adding a flask: `git clone` of a recipes repo (see lib/recipes/).
+Requires:       git-core
 
 %description
 A GUI wizard for permanently layering an RPM package onto an image-based
 (bootc) system with rpm-ostree install, then rebooting into it and offering a
-one-click rollback if the result looks wrong.
+one-click rollback if the result looks wrong. Ships with a small built-in
+catalog of ready-made recipes (see recipes/), and can pull in more from a
+"flask" -- a git repo of recipes, the same shape as a Homebrew tap.
 
 %install
 mkdir -p %{buildroot}%{_libexecdir}/%{name} %{buildroot}%{_bindir}
 cp -a %{bundle}/. %{buildroot}%{_libexecdir}/%{name}/
 ln -s ../libexec/%{name}/layer_wizard %{buildroot}%{_bindir}/%{name}
+mkdir -p %{buildroot}%{_datadir}/%{name}/recipes
+cp -a %{srcdir}/recipes/. %{buildroot}%{_datadir}/%{name}/recipes/
 mkdir -p %{buildroot}%{_datadir}/applications
 cat > %{buildroot}%{_datadir}/applications/com.ironmagma.layer_wizard.desktop <<'DESKTOP'
 [Desktop Entry]
@@ -47,4 +53,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/com.ironmagma.layer_w
 %files
 %{_libexecdir}/%{name}
 %{_bindir}/%{name}
+%{_datadir}/%{name}/recipes
 %{_datadir}/applications/com.ironmagma.layer_wizard.desktop

@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import 'confirmation_marker.dart';
 import 'history/history_service.dart';
 import 'ostree_service.dart';
+import 'recipes/flask.dart';
+import 'recipes/flask_service.dart';
+import 'recipes/recipe.dart';
 
 enum _ApplyState { idle, running, success, failed }
 
-enum _PackageSource { search, file }
+enum _PackageSource { recipe, search, file }
 
 class WizardHomePage extends StatefulWidget {
   const WizardHomePage({super.key});
@@ -21,10 +24,14 @@ class WizardHomePage extends StatefulWidget {
 class _WizardHomePageState extends State<WizardHomePage> {
   int _currentStep = 0;
   final _packageController = TextEditingController();
+  final _flaskUrlController = TextEditingController();
 
-  _PackageSource _packageSource = _PackageSource.search;
+  _PackageSource _packageSource = _PackageSource.recipe;
   String? _selectedFilePath;
   String? _resolvedFileName;
+
+  Future<List<Flask>>? _flasksFuture;
+  Recipe? _selectedRecipe;
 
   Future<DeploymentInfo>? _statusFuture;
   bool _checking = false;
@@ -32,17 +39,33 @@ class _WizardHomePageState extends State<WizardHomePage> {
   bool _checkErrorIsEngineFailure = false;
   bool _packageVerified = false;
 
-  /// What actually gets passed to `rpm-ostree install` — a package name or
-  /// a local filesystem path, depending on [_packageSource].
-  String get _installTarget =>
-      _packageSource == _PackageSource.file ? (_selectedFilePath ?? '') : _packageController.text.trim();
+  /// What actually gets passed to `rpm-ostree install` — a package name
+  /// (typed, or from a [Recipe]) or a local filesystem path, depending on
+  /// [_packageSource].
+  String get _installTarget {
+    switch (_packageSource) {
+      case _PackageSource.recipe:
+        return _selectedRecipe?.package ?? '';
+      case _PackageSource.file:
+        return _selectedFilePath ?? '';
+      case _PackageSource.search:
+        return _packageController.text.trim();
+    }
+  }
 
-  /// What gets shown to the user and recorded in history — the resolved
-  /// NEVRA for a local file (readable even after the file is gone), or the
-  /// typed name for a search.
-  String get _displayName => _packageSource == _PackageSource.file
-      ? (_resolvedFileName ?? _selectedFilePath?.split('/').last ?? '')
-      : _packageController.text.trim();
+  /// What gets shown to the user and recorded in history — a recipe's
+  /// display name, the resolved NEVRA for a local file (readable even
+  /// after the file is gone), or the typed name for a search.
+  String get _displayName {
+    switch (_packageSource) {
+      case _PackageSource.recipe:
+        return _selectedRecipe?.name ?? '';
+      case _PackageSource.file:
+        return _resolvedFileName ?? _selectedFilePath?.split('/').last ?? '';
+      case _PackageSource.search:
+        return _packageController.text.trim();
+    }
+  }
 
   _ApplyState _applyState = _ApplyState.idle;
   final List<String> _log = [];
@@ -53,6 +76,144 @@ class _WizardHomePageState extends State<WizardHomePage> {
   void initState() {
     super.initState();
     _statusFuture = OstreeService.getStatus();
+    _flasksFuture = FlaskService.instance.listFlasks();
+  }
+
+  void _selectRecipe(Recipe recipe) {
+    setState(() {
+      _selectedRecipe = recipe;
+      _packageVerified = true;
+      _checkError = null;
+    });
+  }
+
+  Future<void> _addFlask() async {
+    final url = _flaskUrlController.text.trim();
+    if (url.isEmpty) return;
+    try {
+      await FlaskService.instance.addFlask(url);
+      _flaskUrlController.clear();
+      await _reloadFlasks();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _removeFlask(String name) async {
+    await FlaskService.instance.removeFlask(name);
+    await _reloadFlasks();
+  }
+
+  /// Refreshes [_flasksFuture] and, if a recipe is currently selected,
+  /// re-points [_selectedRecipe] at its equivalent in the fresh list. Every
+  /// reload re-parses every `.recipe` file into new [Recipe] instances, and
+  /// [RadioListTile]'s `groupValue` match is identity-based (`==` isn't
+  /// overridden) — without this, re-selecting the match by id, a selection
+  /// that's still logically valid would stop rendering as selected.
+  Future<void> _reloadFlasks() async {
+    final flasks = await FlaskService.instance.listFlasks();
+    Recipe? resolved;
+    if (_selectedRecipe != null) {
+      for (final flask in flasks) {
+        for (final r in flask.recipes) {
+          if (r.id == _selectedRecipe!.id) {
+            resolved = r;
+            break;
+          }
+        }
+        if (resolved != null) break;
+      }
+    }
+    setState(() {
+      _flasksFuture = Future.value(flasks);
+      if (_selectedRecipe != null && resolved == null) {
+        // The recipe that was selected no longer exists in any flask.
+        _selectedRecipe = null;
+        _packageVerified = false;
+      } else if (resolved != null) {
+        _selectedRecipe = resolved;
+      }
+    });
+  }
+
+  Future<void> _showManageFlasksDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Manage Flasks'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'A flask is a git repo of recipes, like a Homebrew tap — '
+                  'add one to pick up more ready-made installs.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _flaskUrlController,
+                        decoration: const InputDecoration(
+                          labelText: 'Flask URL',
+                          hintText: 'https://example.com/some/recipes.git',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () async {
+                        await _addFlask();
+                        setDialogState(() {});
+                      },
+                      child: const Text('Add'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                FutureBuilder<List<Flask>>(
+                  future: _flasksFuture,
+                  builder: (context, snapshot) {
+                    final flasks = snapshot.data?.where((f) => !f.isCore).toList() ?? [];
+                    if (flasks.isEmpty) {
+                      return const Text('No flasks added yet.', style: TextStyle(fontSize: 13));
+                    }
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: flasks
+                          .map((f) => ListTile(
+                                dense: true,
+                                title: Text(f.name),
+                                subtitle: Text('${f.recipes.length} recipe(s) — ${f.url}'),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () async {
+                                    await _removeFlask(f.name);
+                                    setDialogState(() {});
+                                  },
+                                ),
+                              ))
+                          .toList(),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Done')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _checkPackage() async {
@@ -133,6 +294,7 @@ class _WizardHomePageState extends State<WizardHomePage> {
       _checkErrorIsEngineFailure = false;
       _selectedFilePath = null;
       _resolvedFileName = null;
+      _selectedRecipe = null;
       _packageController.clear();
     });
   }
@@ -146,6 +308,22 @@ class _WizardHomePageState extends State<WizardHomePage> {
     });
     try {
       _beforeInfo = await OstreeService.getStatus();
+
+      final repo = _packageSource == _PackageSource.recipe ? _selectedRecipe?.repo : null;
+      if (repo != null) {
+        setState(() => _log.add('Enabling repo "${repo.id}"…'));
+        final repoExit = await OstreeService.provisionRepo(repo, (line) {
+          setState(() => _log.add(line));
+        });
+        if (repoExit != 0) {
+          setState(() {
+            _log.add('Failed to enable repo "${repo.id}" — aborting before touching rpm-ostree.');
+            _applyState = _ApplyState.failed;
+          });
+          return;
+        }
+      }
+
       final exitCode = await OstreeService.installPackage(target, (line) {
         setState(() => _log.add(line));
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -280,6 +458,11 @@ class _WizardHomePageState extends State<WizardHomePage> {
         SegmentedButton<_PackageSource>(
           segments: const [
             ButtonSegment(
+              value: _PackageSource.recipe,
+              label: Text('Ready-made recipe'),
+              icon: Icon(Icons.science_outlined),
+            ),
+            ButtonSegment(
               value: _PackageSource.search,
               label: Text('Search by name'),
               icon: Icon(Icons.search),
@@ -294,7 +477,11 @@ class _WizardHomePageState extends State<WizardHomePage> {
           onSelectionChanged: (s) => _setPackageSource(s.first),
         ),
         const SizedBox(height: 12),
-        if (_packageSource == _PackageSource.search) _buildSearchInput() else _buildFileInput(),
+        switch (_packageSource) {
+          _PackageSource.recipe => _buildRecipeInput(),
+          _PackageSource.search => _buildSearchInput(),
+          _PackageSource.file => _buildFileInput(),
+        },
         if (_checkError != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -314,6 +501,57 @@ class _WizardHomePageState extends State<WizardHomePage> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildRecipeInput() {
+    return FutureBuilder<List<Flask>>(
+      future: _flasksFuture,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final flasks = snapshot.data!.where((f) => f.recipes.isNotEmpty).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (flasks.isEmpty) const Text('No recipes available.'),
+            for (final flask in flasks) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(
+                  flask.isCore ? 'Core' : flask.name,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              for (final recipe in flask.recipes)
+                RadioListTile<Recipe>(
+                  dense: true,
+                  value: recipe,
+                  groupValue: _selectedRecipe,
+                  title: Text(recipe.name),
+                  subtitle: recipe.description.isEmpty ? null : Text(recipe.description),
+                  secondary: recipe.repo == null
+                      ? null
+                      : const Tooltip(
+                          message: 'Enables a vendor repo before installing',
+                          child: Icon(Icons.extension_outlined, size: 18),
+                        ),
+                  onChanged: (_) => _selectRecipe(recipe),
+                ),
+            ],
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: _showManageFlasksDialog,
+              icon: const Icon(Icons.add_circle_outline),
+              label: const Text('Manage Flasks…'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -380,9 +618,21 @@ class _WizardHomePageState extends State<WizardHomePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _packageSource == _PackageSource.file ? 'File: $_displayName' : 'Package: $_displayName',
+          switch (_packageSource) {
+            _PackageSource.file => 'File: $_displayName',
+            _PackageSource.recipe => 'Recipe: $_displayName',
+            _PackageSource.search => 'Package: $_displayName',
+          },
           style: const TextStyle(fontSize: 16),
         ),
+        if (_packageSource == _PackageSource.recipe && _selectedRecipe?.repo != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Enables the "${_selectedRecipe!.repo!.id}" repo first.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         if (_packageSource == _PackageSource.file && _selectedFilePath != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -441,7 +691,8 @@ class _WizardHomePageState extends State<WizardHomePage> {
                     _packageVerified = false;
                     _selectedFilePath = null;
                     _resolvedFileName = null;
-                    _packageSource = _PackageSource.search;
+                    _selectedRecipe = null;
+                    _packageSource = _PackageSource.recipe;
                     _statusFuture = OstreeService.getStatus();
                   }),
                   child: const Text('Reboot Later'),

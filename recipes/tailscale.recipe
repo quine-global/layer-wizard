@@ -1,0 +1,4 @@
+[Recipe]
+Name=Tailscale
+Description=Mesh VPN for remote access. No vendor repo needed -- Fedora carries it in its own repos.
+Package=tailscale

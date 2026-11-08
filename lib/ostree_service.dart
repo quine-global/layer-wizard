@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'recipes/recipe.dart';
+
 /// Thrown when `dnf` itself fails to run (e.g. a plugin that's enabled in
 /// config but missing on disk) rather than genuinely finding no match.
 /// Distinct from "package not found" so the UI can tell a broken search
@@ -147,6 +149,26 @@ class OstreeService {
         if (line.isNotEmpty) onLine(line);
       }
     });
+    process.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
+      for (final line in chunk.split('\n')) {
+        if (line.isNotEmpty) onLine(line);
+      }
+    });
+    return process.exitCode;
+  }
+
+  /// Writes [repo] to `/etc/yum.repos.d/<id>.repo` via the PolicyKit agent,
+  /// so a recipe needing a vendor repo (e.g. TeamViewer, which Fedora's own
+  /// repos don't carry) resolves before [installPackage] runs. `pkexec tee`
+  /// rather than a shell redirect: `pkexec` runs a program directly, and a
+  /// `>` redirect would be evaluated by the unprivileged caller's shell
+  /// before pkexec ever started, which /etc/yum.repos.d/ doesn't allow.
+  static Future<int> provisionRepo(RecipeRepo repo, void Function(String line) onLine) async {
+    final process = await Process.start('pkexec', ['tee', '/etc/yum.repos.d/${repo.id}.repo']);
+    process.stdin.write(repo.toRepoFileContent());
+    await process.stdin.close();
+    // tee's stdout just echoes the file back; not useful as a log line.
+    process.stdout.drain();
     process.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
       for (final line in chunk.split('\n')) {
         if (line.isNotEmpty) onLine(line);

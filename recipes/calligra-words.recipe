@@ -1,0 +1,4 @@
+[Recipe]
+Name=Calligra Words
+Description=Word processor from the Calligra office suite.
+Package=calligra-words
