@@ -43,15 +43,20 @@ cat > %{buildroot}%{_datadir}/applications/com.ironmagma.layer_wizard.desktop <<
 Type=Application
 Name=Layer Wizard
 Comment=Permanently add a package to the system, with rollback
-Exec=layer-wizard
+Exec=layer-wizard %f
+MimeType=application/x-quine-software-installer;
 Icon=system-software-install
 Categories=System;PackageManager;
 StartupWMClass=com.ironmagma.layer_wizard
 DESKTOP
 desktop-file-validate %{buildroot}%{_datadir}/applications/com.ironmagma.layer_wizard.desktop
+# .qsi files open in layer-wizard. shared-mime-info's and
+# desktop-file-utils' file triggers rebuild the MIME and desktop caches.
+install -Dm644 %{srcdir}/packaging/layer-wizard-mime.xml %{buildroot}%{_datadir}/mime/packages/layer-wizard.xml
 
 %files
 %{_libexecdir}/%{name}
 %{_bindir}/%{name}
 %{_datadir}/%{name}/recipes
 %{_datadir}/applications/com.ironmagma.layer_wizard.desktop
+%{_datadir}/mime/packages/layer-wizard.xml

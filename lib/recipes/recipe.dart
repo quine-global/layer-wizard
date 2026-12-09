@@ -1,3 +1,5 @@
+import 'dart:io';
+
 /// A ready-made install target layer-wizard can offer instead of asking the
 /// user to type a package name — the thing a [Flask] is a source of.
 /// Modeled on a Homebrew tap's formula: a name, the package to install, and
@@ -47,6 +49,16 @@ class Recipe {
       repo: repo,
     );
   }
+}
+
+/// Reads a recipe from a standalone file — a `.qsi` (Quine Software
+/// Installer) the user double-clicked, or any `.recipe`. Same format as a
+/// flask's recipes; the id is the filename minus its extension.
+Future<Recipe> loadRecipeFile(String path) async {
+  final fileName = path.split('/').last;
+  final dot = fileName.lastIndexOf('.');
+  final id = dot > 0 ? fileName.substring(0, dot) : fileName;
+  return Recipe.parse(id, await File(path).readAsString());
 }
 
 /// A vendor repo a [Recipe] needs enabled before its package will resolve —

@@ -15,7 +15,15 @@ enum _ApplyState { idle, running, success, failed }
 enum _PackageSource { recipe, search, file }
 
 class WizardHomePage extends StatefulWidget {
-  const WizardHomePage({super.key});
+  /// A recipe from a file the app was opened with (a double-clicked
+  /// `.qsi`): the wizard starts on the Confirm step with it selected.
+  final Recipe? openedRecipe;
+  final String? openedFile;
+
+  /// Why the file the app was opened with couldn't be read, if it couldn't.
+  final String? openError;
+
+  const WizardHomePage({super.key, this.openedRecipe, this.openedFile, this.openError});
 
   @override
   State<WizardHomePage> createState() => _WizardHomePageState();
@@ -77,7 +85,23 @@ class _WizardHomePageState extends State<WizardHomePage> {
     super.initState();
     _statusFuture = OstreeService.getStatus();
     _flasksFuture = FlaskService.instance.listFlasks();
+    final opened = widget.openedRecipe;
+    if (opened != null) {
+      _selectedRecipe = opened;
+      _packageVerified = true;
+      _currentStep = 2;
+    }
+    final openError = widget.openError;
+    if (openError != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(openError)));
+      });
+    }
   }
+
+  bool get _openedRecipeSelected =>
+      widget.openedRecipe != null && identical(_selectedRecipe, widget.openedRecipe);
 
   void _selectRecipe(Recipe recipe) {
     setState(() {
@@ -114,7 +138,11 @@ class _WizardHomePageState extends State<WizardHomePage> {
   Future<void> _reloadFlasks() async {
     final flasks = await FlaskService.instance.listFlasks();
     Recipe? resolved;
-    if (_selectedRecipe != null) {
+    // The opened file's recipe isn't in any flask; its id may still match
+    // one that is, which mustn't replace it.
+    if (_openedRecipeSelected) {
+      resolved = _selectedRecipe;
+    } else if (_selectedRecipe != null) {
       for (final flask in flasks) {
         for (final r in flask.recipes) {
           if (r.id == _selectedRecipe!.id) {
@@ -515,10 +543,25 @@ class _WizardHomePageState extends State<WizardHomePage> {
           );
         }
         final flasks = snapshot.data!.where((f) => f.recipes.isNotEmpty).toList();
+        final opened = widget.openedRecipe;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (flasks.isEmpty) const Text('No recipes available.'),
+            if (opened != null) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text('Opened file', style: Theme.of(context).textTheme.labelLarge),
+              ),
+              RadioListTile<Recipe>(
+                dense: true,
+                value: opened,
+                groupValue: _selectedRecipe,
+                title: Text(opened.name),
+                subtitle: Text(widget.openedFile ?? opened.id),
+                onChanged: (_) => _selectRecipe(opened),
+              ),
+            ],
+            if (flasks.isEmpty && opened == null) const Text('No recipes available.'),
             for (final flask in flasks) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -629,10 +672,25 @@ class _WizardHomePageState extends State<WizardHomePage> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Enables the "${_selectedRecipe!.repo!.id}" repo first.',
+              'Enables the "${_selectedRecipe!.repo!.id}" repo first'
+              '${_openedRecipeSelected ? ' (${_selectedRecipe!.repo!.baseUrl})' : ''}.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        if (_openedRecipeSelected) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Installs ${_selectedRecipe!.package}, from ${widget.openedFile ?? 'an opened file'}.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          if (_selectedRecipe!.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(_selectedRecipe!.description),
+            ),
+        ],
         if (_packageSource == _PackageSource.file && _selectedFilePath != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),

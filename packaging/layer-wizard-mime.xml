@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A .qsi (Quine Software Installer) is a layer-wizard recipe in a file of
+     its own: double-click one and layer-wizard opens on it, ready to
+     install. Same format as recipes/*.recipe. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-quine-software-installer">
+    <comment>Quine software installer</comment>
+    <acronym>QSI</acronym>
+    <expanded-acronym>Quine Software Installer</expanded-acronym>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="package-x-generic"/>
+    <glob pattern="*.qsi"/>
+  </mime-type>
+</mime-info>
