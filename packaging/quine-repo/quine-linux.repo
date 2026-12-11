@@ -1,0 +1,22 @@
+# Quine Linux's own RPMs (README "Our RPM repo"; docs/DISTRIBUTION.md): the
+# forge's quine-global `quine` group, public through packages.quineglobal.com
+# (petersweb-infra, edge.nix). The login is published on purpose: it keeps
+# crawlers out, it isn't a secret.
+#
+# priority=10 (dnf's default is 99): a package that's here as well as in
+# Fedora's repos comes from here, whatever Fedora's version, so `dnf install
+# qterminal` (or rpm-ostree install) gets our qtermwidget. Each package is
+# signed with the Quine Global Packages key (gpgcheck); the index with the
+# forge's (repo_gpgcheck). If the repo can't be reached, it's skipped, so it
+# never stops an update.
+[quine-linux]
+name=Quine Linux
+baseurl=https://packages.quineglobal.com/quine-linux/rpm/
+username=quine
+password=linux
+enabled=1
+priority=10
+skip_if_unavailable=True
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-quine-packages file:///etc/pki/rpm-gpg/RPM-GPG-KEY-quine-forge

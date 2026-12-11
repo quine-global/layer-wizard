@@ -23,6 +23,8 @@ Requires:       bootc
 Requires:       sqlite-libs
 # For adding a flask: `git clone` of a recipes repo (see lib/recipes/).
 Requires:       git-core
+# dnf repo info --json, to check Quine's repo before a .qsi install.
+Requires:       dnf5
 
 %description
 A GUI wizard for permanently layering an RPM package onto an image-based
@@ -37,6 +39,10 @@ cp -a %{bundle}/. %{buildroot}%{_libexecdir}/%{name}/
 ln -s ../libexec/%{name}/layer_wizard %{buildroot}%{_bindir}/%{name}
 mkdir -p %{buildroot}%{_datadir}/%{name}/recipes
 cp -a %{srcdir}/recipes/. %{buildroot}%{_datadir}/%{name}/recipes/
+# Quine Linux's RPM repo and its keys, which a .qsi install puts in
+# /etc/yum.repos.d/ and /etc/pki/rpm-gpg/ if they aren't there (lib/quine_repo.dart).
+mkdir -p %{buildroot}%{_datadir}/%{name}/quine-repo
+install -m644 -t %{buildroot}%{_datadir}/%{name}/quine-repo %{srcdir}/packaging/quine-repo/*
 mkdir -p %{buildroot}%{_datadir}/applications
 cat > %{buildroot}%{_datadir}/applications/com.ironmagma.layer_wizard.desktop <<'DESKTOP'
 [Desktop Entry]
@@ -58,5 +64,6 @@ install -Dm644 %{srcdir}/packaging/layer-wizard-mime.xml %{buildroot}%{_datadir}
 %{_libexecdir}/%{name}
 %{_bindir}/%{name}
 %{_datadir}/%{name}/recipes
+%{_datadir}/%{name}/quine-repo
 %{_datadir}/applications/com.ironmagma.layer_wizard.desktop
 %{_datadir}/mime/packages/layer-wizard.xml

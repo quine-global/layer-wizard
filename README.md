@@ -24,6 +24,20 @@ only takes effect after a reboot.
    `pkexec bootc rollback --apply` (reboots immediately into the previous
    deployment).
 
+## Quine's repo comes first for a `.qsi`
+
+A `.qsi` (Quine Software Installer) file names a package, not a version, so
+whichever repo dnf prefers decides which build gets layered, and that goes
+for the package's dependencies too. Before installing one,
+`lib/quine_repo.dart` asks dnf (`dnf repo info --all --json`) whether
+Quine Linux's repo, `quine-linux`, is enabled at priority 10, ahead of
+Fedora's 99. If it's missing, disabled, or at another priority, the wizard
+installs its own copy (`packaging/quine-repo/`, a copy of quine-linux's
+`repos/`: change both together) into `/etc/yum.repos.d/` and its keys into
+`/etc/pki/rpm-gpg/`, in one PolicyKit prompt. If another enabled repo has
+priority 10 or better, it stops before touching rpm-ostree and says which.
+That's how `qterminal.qsi` gets Quine's qtermwidget, not Fedora's.
+
 ## How the post-reboot check works
 
 This system has no `greenboot` and no automated bad-boot detection
@@ -70,6 +84,8 @@ that work:
 - `lib/ostree_service.dart` — all privileged/unprivileged shelling out:
   `rpm-ostree status --json`, `dnf repoquery`, `pkexec rpm-ostree install`,
   `pkexec bootc rollback --apply`, `pkexec systemctl reboot`.
+- `lib/quine_repo.dart` — checks, and if need be installs, Quine's RPM repo
+  before a `.qsi` install.
 - `lib/confirmation_marker.dart` — the pending-confirmation marker file and
   autostart `.desktop` entry (write/read/clear, install/remove).
 - `lib/wizard_page.dart` — the install wizard (`Stepper`-based).

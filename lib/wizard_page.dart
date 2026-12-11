@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'confirmation_marker.dart';
 import 'history/history_service.dart';
 import 'ostree_service.dart';
+import 'quine_repo.dart';
 import 'recipes/flask.dart';
 import 'recipes/flask_service.dart';
 import 'recipes/recipe.dart';
@@ -336,6 +337,21 @@ class _WizardHomePageState extends State<WizardHomePage> {
     });
     try {
       _beforeInfo = await OstreeService.getStatus();
+
+      // A .qsi is Quine's own installer: its package, and everything it
+      // pulls in, comes from Quine's repo first wherever Quine has a build.
+      if (_openedRecipeSelected) {
+        final ready = await QuineRepo.ensure((line) {
+          setState(() => _log.add(line));
+        });
+        if (!ready) {
+          setState(() {
+            _log.add('Aborting before touching rpm-ostree.');
+            _applyState = _ApplyState.failed;
+          });
+          return;
+        }
+      }
 
       final repo = _packageSource == _PackageSource.recipe ? _selectedRecipe?.repo : null;
       if (repo != null) {
@@ -682,6 +698,14 @@ class _WizardHomePageState extends State<WizardHomePage> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               'Installs ${_selectedRecipe!.package}, from ${widget.openedFile ?? 'an opened file'}.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Packages come from the "${QuineRepo.id}" repo first, where Quine Linux has '
+              'its own build; it\'s set up first if it isn\'t already.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
