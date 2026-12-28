@@ -104,3 +104,7 @@ flutter build linux
 ```
 
 Produces `build/linux/x64/release/bundle/layer_wizard`.
+
+## License
+
+Apache-2.0: see [LICENSE](LICENSE).

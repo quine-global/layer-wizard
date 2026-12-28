@@ -12,7 +12,7 @@ Name:           layer-wizard
 Version:        %{version_}
 Release:        %{release_}%{?dist}
 Summary:        Layer an RPM onto a bootc system, with a guided reboot and rollback
-License:        LicenseRef-Not-Specified
+License:        Apache-2.0
 URL:            https://forge.in.quineglobal.com/quine-global/layer-wizard
 ExclusiveArch:  x86_64 aarch64
 
@@ -34,6 +34,8 @@ catalog of ready-made recipes (see recipes/), and can pull in more from a
 "flask" -- a git repo of recipes, the same shape as a Homebrew tap.
 
 %install
+# %%license is read from the build directory, not the checkout.
+cp -p %{srcdir}/LICENSE .
 mkdir -p %{buildroot}%{_libexecdir}/%{name} %{buildroot}%{_bindir}
 cp -a %{bundle}/. %{buildroot}%{_libexecdir}/%{name}/
 ln -s ../libexec/%{name}/layer_wizard %{buildroot}%{_bindir}/%{name}
@@ -61,6 +63,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/com.ironmagma.layer_w
 install -Dm644 %{srcdir}/packaging/layer-wizard-mime.xml %{buildroot}%{_datadir}/mime/packages/layer-wizard.xml
 
 %files
+%license LICENSE
 %{_libexecdir}/%{name}
 %{_bindir}/%{name}
 %{_datadir}/%{name}/recipes
