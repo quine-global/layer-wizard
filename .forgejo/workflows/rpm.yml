@@ -28,7 +28,9 @@ jobs:
             # is free): app-build runs in podman.
             runner: runner-x86-linux-any
           - arch: arm64
-            runner: runner-arm64-linux
+            # Either arm64 host runner (the Mac mini's or the secondary
+            # Mac's, whichever is free): app-build runs in podman.
+            runner: runner-arm64-linux-small
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: https://forge.in.quineglobal.com/quine-global/mirror-actions-checkout@v4
